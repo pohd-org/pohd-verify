@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PoHD verify</title>
+<style>
+  :root { --ink: #0f1b2d; --muted: #5b6676; --line: #dfe4ea; --paper: #f6f7f9; --card: #ffffff; --accent: #12355b;
+          --pass: #17724a; --pass-bg: #e6f4ec; --fail: #a4262c; --fail-bg: #fbe9ea; --skip: #5b6676; --skip-bg: #eef0f3; --wait: #8a5a00; --wait-bg: #fdf3dc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .lede { color: var(--muted); margin: 0 0 32px; max-width: 62ch; }
+  .inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 860px) { .inputs { grid-template-columns: 1fr; } }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .hint { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
+  textarea { width: 100%; height: 240px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+             font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink); resize: vertical; }
+  textarea:focus-visible, button:focus-visible { outline: 3px solid #7aa7d9; outline-offset: 2px; }
+  button { margin-top: 20px; padding: 12px 28px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { background: #0c2743; }
+  #result { margin-top: 36px; }
+  .status { display: inline-block; padding: 10px 20px; border-radius: 999px; font-size: 22px; font-weight: 700; }
+  .status.good { background: var(--pass-bg); color: var(--pass); }
+  .status.bad { background: var(--fail-bg); color: var(--fail); }
+  .status.wait { background: var(--wait-bg); color: var(--wait); }
+  .status.neutral { background: var(--skip-bg); color: var(--skip); }
+  .profile { margin: 12px 0 0; color: var(--muted); }
+  ul.reasons { margin: 16px 0 0; padding-left: 20px; }
+  table { width: 100%; margin-top: 24px; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; background: #fafbfc; }
+  td.name { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px; white-space: nowrap; }
+  .pill { display: inline-block; min-width: 68px; text-align: center; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .pill.pass { background: var(--pass-bg); color: var(--pass); }
+  .pill.fail { background: var(--fail-bg); color: var(--fail); }
+  .pill.skipped { background: var(--skip-bg); color: var(--skip); }
+  .error { margin-top: 24px; padding: 14px 16px; border-radius: 10px; background: var(--fail-bg); color: var(--fail); }
+  footer { margin-top: 48px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Verify a record</h1>
+  <p class="lede">Paste the public copy of a record, the proof the PoHD log gave for it and the log keys. The check runs on this page. Nothing is sent anywhere.</p>
+
+  <div class="inputs">
+    <div>
+      <label for="public-copy">Public copy <span class="hint">The JSON of the record's public copy</span></label>
+      <textarea id="public-copy" spellcheck="false"></textarea>
+    </div>
+    <div>
+      <label for="proof">Proof <span class="hint">The answer of GET /v1/proof/{fingerprint}</span></label>
+      <textarea id="proof" spellcheck="false"></textarea>
+    </div>
+    <div>
+      <label for="log-keys">Log keys <span class="hint">The answer of GET /v1/log-keys</span></label>
+      <textarea id="log-keys" spellcheck="false"></textarea>
+    </div>
+  </div>
+  <button id="verify" type="button">Verify</button>
+
+  <div id="result" aria-live="polite"></div>
+  <footer>PoHD reference verifier. Maintained by the Human Decision Foundation.</footer>
+</main>
+
+<script src="../dist/pohd-verify.browser.js"></script>
+<script>
+  (function () {
+    var TONE = { "Externally anchored": "good", "Anchor pending": "wait", "Recorded": "neutral", "Superseded": "neutral", "Verification failed": "bad", "Unable to verify": "bad" };
+    var result = document.getElementById("result");
+
+    function el(tag, className, text) {
+      var node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function read(id, label) {
+      var text = document.getElementById(id).value.trim();
+      if (!text) throw new Error(label + " is empty.");
+      try { return JSON.parse(text); } catch (error) { throw new Error(label + " is not valid JSON."); }
+    }
+
+    document.getElementById("verify").addEventListener("click", function () {
+      result.textContent = "";
+      var outcome;
+      try {
+        if (typeof PohdVerify === "undefined") throw new Error("The verifier file is missing. Build the project first.");
+        outcome = PohdVerify.verify({
+          publicCopy: read("public-copy", "The public copy"),
+          fingerprint: null,
+          proof: read("proof", "The proof"),
+          logKeys: read("log-keys", "The log keys"),
+          now: new Date().toISOString()
+        });
+      } catch (error) {
+        result.appendChild(el("div", "error", error.message));
+        return;
+      }
+
+      result.appendChild(el("div", "status " + (TONE[outcome.status] || "neutral"), outcome.status));
+      result.appendChild(el("p", "profile", "Profile: " + outcome.profile));
+      if (outcome.reasons.length) {
+        var list = el("ul", "reasons");
+        outcome.reasons.forEach(function (reason) { list.appendChild(el("li", "", reason)); });
+        result.appendChild(list);
+      }
+
+      var table = el("table");
+      var head = el("tr");
+      ["Check", "Result", "Detail"].forEach(function (title) { head.appendChild(el("th", "", title)); });
+      table.appendChild(head);
+      Object.keys(outcome.checks).forEach(function (name) {
+        var check = outcome.checks[name];
+        var row = el("tr");
+        row.appendChild(el("td", "name", name));
+        var cell = el("td");
+        cell.appendChild(el("span", "pill " + check.result, check.result));
+        row.appendChild(cell);
+        row.appendChild(el("td", "", check.detail));
+        table.appendChild(row);
+      });
+      result.appendChild(table);
+    });
+  })();
+</script>
+</body>
+</html>

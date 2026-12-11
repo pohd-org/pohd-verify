@@ -1,0 +1,35 @@
+{
+  "name": "pohd-verify",
+  "version": "0.1.0",
+  "description": "The PoHD reference verifier: one pure function that verifies a record against the PoHD log.",
+  "license": "MIT",
+  "author": "Human Decision Foundation <hello@pohd.org>",
+  "homepage": "https://pohd.org",
+  "repository": { "type": "git", "url": "git+https://github.com/pohd-org/pohd-verify.git" },
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./browser": "./dist/pohd-verify.browser.js"
+  },
+  "bin": { "pohd-verify": "bin/pohd-verify" },
+  "files": ["dist", "bin", "demo", "PROFILES.md", "README.md", "LICENSE"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && esbuild src/index.ts --bundle --format=iife --global-name=PohdVerify --target=es2020 --minify --outfile=dist/pohd-verify.browser.js",
+    "prepare": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@noble/ed25519": "^3.3.0",
+    "@noble/hashes": "^2.5.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

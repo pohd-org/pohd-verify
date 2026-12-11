@@ -1,0 +1,1126 @@
+# Copied from pohd-org/pohd-log openapi/pohd-log.yaml at commit a3e5c9db7cec89363abc7de96ab651ade0d701b0.
+# Do not edit. Copy the file again when the log changes.
+openapi: 3.1.0
+info:
+  title: PoHD log
+  version: 0.1.0
+  summary: The public append-only anchoring log of the Proof of Human Decision standard.
+  license:
+    name: Proprietary
+    url: https://pohd.org
+  contact:
+    name: Human Decision Foundation
+    email: hello@pohd.org
+    url: https://pohd.org
+  description: |
+    The PoHD log is operated by the Human Decision Foundation. Issuers submit the
+    fingerprint of a sealed record. The log answers with a signed receipt, puts the
+    fingerprint in one growing Merkle tree (RFC 6962 style), signs a tree head for
+    each batch and anchors every tree head outside the log with two RFC 3161
+    timestamps and one OpenTimestamps proof.
+
+    The log stores fingerprints and the listed metadata. It never stores a public
+    copy and never stores a private record.
+
+    ## Fallback rule
+
+    Sealing never waits for the log. If the log cannot be reached, the issuer still seals the record and shows it as Anchor pending. The issuer queues the fingerprint and submits it when the log is reachable. Submit is idempotent on fingerprint and key, so a retry is always safe. A log outage never blocks a decision and never changes a record.
+
+    ## Before the migrations have run
+
+    The app never alters schema at boot. Until every migration has run, every route except /, /favicon.ico, /v1/health and /v1/admin/migrate answers 503 with the code not_migrated.
+
+    ## Keys
+
+    The log generates its own signing keys and keeps them in its database. They are listed at /v1/log-keys. An implementer key is either given directly or fetched by the log from an https address.
+
+    ## The three signed strings
+
+    Every signature is Ed25519 over the UTF-8 bytes of one string. A signature
+    travels as the 64 raw signature bytes in standard base64. A public key travels
+    as an SPKI PEM, base64 encoded on one line.
+
+    1. Vendor signature, sent by the issuer on submit, made with the registered implementer key:
+
+       `pohd-entry|${profile}|${fingerprint}`
+
+    2. Receipt signature, made by the log:
+
+       `pohd-log-receipt|${fingerprint}|${received_at ISO}|${receipt_id}`
+
+    3. Tree head signature, made by the log:
+
+       `pohd-log-tree-head|${tree_size}|${root_hash}|${issued_at ISO}`
+
+    Every time is ISO 8601 UTC with milliseconds and a Z, for example
+    `2026-12-09T10:15:30.000Z`, and is signed in exactly that form.
+
+    ## The tree
+
+    Leaf hash = SHA-256(0x00 || leaf_bytes). Interior node = SHA-256(0x01 || left || right).
+    leaf_bytes is the UTF-8 of `${profile}|${fingerprint}|${sealed_at ISO 8601 UTC with milliseconds}`.
+    The submitting key is not part of the leaf. The tree binds profile, fingerprint
+    and sealed time. The key is held by the log and shown only when the issuer has
+    opted in.
+    There is one tree for the life of the log.
+
+    ## Outside anchors
+
+    The RFC 3161 message imprint is the tree head root hash itself (SHA-256, the 32
+    root hash bytes). The OpenTimestamps proof stamps the same 32 bytes and is
+    served as a standard .ots file. An entry
+    turns "Externally anchored" when a tree head that covers it holds at least one
+    RFC 3161 token. Until then it stays "Anchor pending".
+
+    ## Status words
+
+    The six states are one list, shared by issuers, verifiers and the log. The log
+    itself only ever emits "Anchor pending", "Externally anchored", "Unable to
+    verify" and "Superseded". "Recorded" and "Verification failed" are vendor and
+    verifier states.
+
+    ## Errors
+
+    Every error is `{ "error": { "code": "...", "message": "..." } }`.
+servers:
+  - url: https://log.pohd.org
+tags:
+  - name: Entries
+    description: Submit a fingerprint and read its receipt and proof.
+  - name: Tree
+    description: Signed tree heads and consistency proofs, for monitors.
+  - name: Keys
+    description: Implementer keys and log keys.
+  - name: Explorer
+    description: Public listing for the pohd.org explorer.
+  - name: Service
+    description: Health and this document.
+  - name: Admin
+    description: Operator routes. Bearer ADMIN_TOKEN.
+paths:
+  /:
+    get:
+      tags: [Service]
+      operationId: getRoot
+      summary: Name and operator of the log
+      description: Always answers 200 while the server is up. Not rate limited.
+      security: []
+      responses:
+        "200":
+          description: The name, the operator and where to find the contract and health.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Root"
+  /v1/entries:
+    post:
+      tags: [Entries]
+      operationId: submitEntry
+      summary: Submit a fingerprint
+      description: |
+        Checks run in this order: body shape, key exists and is active, profile
+        allowed for the key, vendor signature, record_commitment for pohd-1,
+        sealed_at not more than 5 minutes in the future.
+
+        Submit is idempotent. The same fingerprint from the same key returns the
+        original receipt with HTTP 200. The same fingerprint from another key
+        returns 409.
+
+        The body is capped at 8 KB. The limit is 600 requests per minute per key_id.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntrySubmission"
+      responses:
+        "201":
+          description: The entry was stored. The receipt is signed by the log.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Receipt"
+        "200":
+          description: The same fingerprint was already submitted with the same key. The original receipt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Receipt"
+        "400":
+          description: "Codes: invalid_body, missing_commitment, sealed_at_future."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Codes: unknown_key, bad_signature."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: "Codes: key_pending, key_retired, profile_not_allowed. key_pending means the public key of the implementer key has not been fetched from its URL yet."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "Code: fingerprint_taken."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: "Code: body_too_large. The body is larger than 8 KB."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/receipts/{receipt_id}:
+    get:
+      tags: [Entries]
+      operationId: getReceipt
+      summary: Read a receipt
+      security: []
+      parameters:
+        - name: receipt_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The receipt with the current status and, when anchored, tree_head_id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReceiptWithHead"
+        "404":
+          description: "Code: not_found."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/proof/{fingerprint}:
+    get:
+      tags: [Entries]
+      operationId: getProof
+      summary: Read the proof for a fingerprint
+      description: |
+        An unknown fingerprint answers HTTP 200 with status "Unable to verify" and
+        reason not_found. When the entry is not public, key_id and
+        implementer_name are left out and issuer_public is false. The limit is 120
+        requests per minute per IP.
+      security: []
+      parameters:
+        - name: fingerprint
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Hex64"
+      responses:
+        "200":
+          description: The proof, or "Unable to verify" when the fingerprint is not in the log.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Proof"
+                  - $ref: "#/components/schemas/ProofNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/tree-heads:
+    get:
+      tags: [Tree]
+      operationId: listTreeHeads
+      summary: List tree heads, oldest first
+      security: []
+      parameters:
+        - name: from
+          in: query
+          description: The first tree head id to return.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Tree heads with id from `from` on, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tree_heads]
+                properties:
+                  tree_heads:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TreeHead"
+        "400":
+          description: "Code: invalid_query."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/tree-heads/latest:
+    get:
+      tags: [Tree]
+      operationId: getLatestTreeHead
+      summary: Read the newest tree head
+      security: []
+      responses:
+        "200":
+          description: The newest tree head.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TreeHead"
+        "404":
+          description: "Code: not_found. The log has not issued a tree head yet."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/consistency:
+    get:
+      tags: [Tree]
+      operationId: getConsistencyProof
+      summary: Consistency proof between two tree sizes
+      security: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: The RFC 6962 consistency proof. The path is empty when from equals to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsistencyProof"
+        "400":
+          description: "Code: invalid_range. Needs 1 <= from <= to <= the current tree size."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/keys:
+    get:
+      tags: [Keys]
+      operationId: listImplementerKeys
+      summary: List every implementer key, pending, active and retired
+      security: []
+      responses:
+        "200":
+          description: All implementer keys.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ImplementerKey"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/log-keys:
+    get:
+      tags: [Keys]
+      operationId: listLogKeys
+      summary: List the log signing keys
+      description: |
+        Read from the table log_keys. The log generates its own keys. A receipt
+        or tree head verifies with the key named in its log_key_id. A retired
+        key stays listed, so everything it signed keeps verifying.
+      security: []
+      responses:
+        "200":
+          description: The log keys, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LogKey"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/explorer:
+    get:
+      tags: [Explorer]
+      operationId: listExplorerEntries
+      summary: Public listing of entries, newest first
+      security: []
+      parameters:
+        - name: industry
+          in: query
+          schema:
+            $ref: "#/components/schemas/Industry"
+        - name: decision_type
+          in: query
+          schema:
+            $ref: "#/components/schemas/DecisionType"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/PohdStatus"
+        - name: from
+          in: query
+          description: Only entries received before this time. Pass next_from of the last page to read the next, older page.
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Entries, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, next_from]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ExplorerRow"
+                  next_from:
+                    type: [string, "null"]
+                    format: date-time
+        "400":
+          description: "Code: invalid_query."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/stats:
+    get:
+      tags: [Explorer]
+      operationId: getStats
+      summary: Totals for the explorer
+      security: []
+      responses:
+        "200":
+          description: Totals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/health:
+    get:
+      tags: [Service]
+      operationId: getHealth
+      summary: Health of the log
+      security: []
+      responses:
+        "200":
+          description: The log is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: The database is unreachable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /openapi.yaml:
+    get:
+      tags: [Service]
+      operationId: getOpenapi
+      summary: This document
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI file.
+          content:
+            application/yaml:
+              schema:
+                type: string
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/admin/migrate:
+    post:
+      tags: [Admin]
+      operationId: runMigrations
+      summary: Apply the pending migrations
+      description: |
+        Applies the pending files of src/db/migrations in order, inside one
+        transaction, and answers with the list applied. The same behaviour as
+        `npm run migrate`. The app never alters schema at boot.
+
+        Until every migration has run the log serves only /, /favicon.ico,
+        /v1/health and this route. Every other route answers 503 with the
+        code not_migrated. On the first run the log also creates its signing
+        key pohd-log-0001.
+      responses:
+        "200":
+          description: The migrations applied by this call, in order. Empty when nothing was pending.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applied]
+                properties:
+                  applied:
+                    type: array
+                    items:
+                      type: string
+                    examples:
+                      - ["0001_init.sql", "0002_seed_humanagent_key.sql", "0003_tree_heads_ots_calendars.sql", "0004_log_keys_and_fetched_keys.sql"]
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          description: "Code: migration_failed. Nothing was applied."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/admin/keys:
+    post:
+      tags: [Admin]
+      operationId: upsertImplementerKey
+      summary: Insert or update an implementer key by key_id
+      description: |
+        Give either public_key or public_key_url, not both. With a URL the log
+        fetches it over https. The answer must be one line: an Ed25519 public
+        key, SPKI PEM, base64 encoded. The key and the URL are stored. When the
+        fetch fails the key is stored with the status pending and the batch
+        worker tries again every hour until it succeeds, then sets it active.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImplementerKeyInput"
+      responses:
+        "200":
+          description: The stored key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImplementerKey"
+        "400":
+          description: "Code: invalid_body."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/admin/log-keys/rotate:
+    post:
+      tags: [Admin]
+      operationId: rotateLogKey
+      summary: Create the next log key and retire the current one
+      description: |
+        The new key signs every receipt and tree head from now on. The old key
+        is marked retired, keeps its public key and loses its private key.
+        Old heads and receipts keep verifying with it.
+      responses:
+        "200":
+          description: The new key and the retired key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created, retired]
+                properties:
+                  created:
+                    $ref: "#/components/schemas/LogKey"
+                  retired:
+                    $ref: "#/components/schemas/LogKey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/admin/keys/{key_id}/retire:
+    post:
+      tags: [Admin]
+      operationId: retireImplementerKey
+      summary: Retire an implementer key
+      description: Sets status retired and retired_at now. Entries already in the log are not touched.
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The retired key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImplementerKey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "Code: not_found."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/admin/supersede:
+    post:
+      tags: [Admin]
+      operationId: supersedeEntry
+      summary: Mark an entry as superseded by a newer one
+      description: |
+        Both fingerprints must be in the log and belong to the same key_id. The
+        older entry gets status "Superseded" and superseded_by. It stays in the tree.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fingerprint, superseded_by]
+              properties:
+                fingerprint:
+                  $ref: "#/components/schemas/Hex64"
+                superseded_by:
+                  $ref: "#/components/schemas/Hex64"
+      responses:
+        "200":
+          description: The older entry is superseded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fingerprint, superseded_by, status]
+                properties:
+                  fingerprint:
+                    $ref: "#/components/schemas/Hex64"
+                  superseded_by:
+                    $ref: "#/components/schemas/Hex64"
+                  status:
+                    $ref: "#/components/schemas/PohdStatus"
+        "400":
+          description: "Code: invalid_body."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "Code: not_found. Both fingerprints must be in the log."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "Code: key_mismatch. Both entries must belong to the same key_id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+security:
+  - adminToken: []
+components:
+  securitySchemes:
+    adminToken:
+      type: http
+      scheme: bearer
+      description: The operator's ADMIN_TOKEN.
+  responses:
+    RateLimited:
+      description: "Code: rate_limited."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: "Code: unauthorized. The admin bearer token is missing or wrong."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    PohdStatus:
+      type: string
+      description: |
+        The six PoHD states. The log itself only ever emits "Anchor pending",
+        "Externally anchored", "Unable to verify" and "Superseded".
+      enum:
+        - Recorded
+        - Anchor pending
+        - Externally anchored
+        - Verification failed
+        - Unable to verify
+        - Superseded
+    DecisionType:
+      type: string
+      enum: [upheld, changed, escalated, rejected]
+    Industry:
+      type: string
+      enum:
+        - insurance
+        - banking_payments
+        - healthcare
+        - procurement
+        - hr
+        - public_sector
+        - technology
+        - other
+    Profile:
+      type: string
+      description: |
+        Open string, checked against the profiles the submitting key is registered
+        for. Known at launch: "pohd-1" and "humanagent-legacy-1".
+      examples: [pohd-1, humanagent-legacy-1]
+    Hex64:
+      type: string
+      pattern: "^[0-9a-f]{64}$"
+      description: 64 lowercase hex characters.
+    Timestamp:
+      type: string
+      format: date-time
+      description: ISO 8601 UTC with milliseconds and a Z.
+      examples: ["2026-12-09T10:15:30.000Z"]
+    Signature:
+      type: string
+      description: The 64 raw Ed25519 signature bytes in standard base64.
+    PublicKey:
+      type: string
+      description: Ed25519 public key, SPKI PEM, base64 encoded on one line.
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    EntrySubmission:
+      type: object
+      additionalProperties: false
+      required: [profile, fingerprint, key_id, signature, sealed_at, decision_type, industry]
+      properties:
+        profile:
+          $ref: "#/components/schemas/Profile"
+        fingerprint:
+          $ref: "#/components/schemas/Hex64"
+        record_commitment:
+          description: Required when profile is pohd-1. Ignored for other profiles.
+          $ref: "#/components/schemas/Hex64"
+        key_id:
+          type: string
+        signature:
+          description: "Ed25519 over `pohd-entry|${profile}|${fingerprint}` with the registered key."
+          $ref: "#/components/schemas/Signature"
+        sealed_at:
+          $ref: "#/components/schemas/Timestamp"
+        decision_type:
+          $ref: "#/components/schemas/DecisionType"
+        industry:
+          $ref: "#/components/schemas/Industry"
+        public:
+          type: boolean
+          description: Whether the issuer is shown. Defaults to the key's public_default.
+        public_copy_url:
+          type: string
+          format: uri
+          maxLength: 500
+          description: https only.
+    Receipt:
+      type: object
+      required: [receipt_id, fingerprint, profile, received_at, log_key_id, receipt_signature, status]
+      properties:
+        receipt_id:
+          type: string
+          description: A ULID.
+        fingerprint:
+          $ref: "#/components/schemas/Hex64"
+        profile:
+          $ref: "#/components/schemas/Profile"
+        key_id:
+          type: string
+          description: Left out of the proof response when the entry is not public.
+        received_at:
+          $ref: "#/components/schemas/Timestamp"
+        log_key_id:
+          type: string
+        receipt_signature:
+          description: "Ed25519 over `pohd-log-receipt|${fingerprint}|${received_at ISO}|${receipt_id}` with the log key."
+          $ref: "#/components/schemas/Signature"
+        status:
+          $ref: "#/components/schemas/PohdStatus"
+    ReceiptWithHead:
+      allOf:
+        - $ref: "#/components/schemas/Receipt"
+        - type: object
+          properties:
+            tree_head_id:
+              type: integer
+              description: Present once the entry is anchored.
+    TreeHead:
+      type: object
+      required: [id, tree_size, root_hash, issued_at, log_key_id, signature, daily, tsa, ots]
+      properties:
+        id:
+          type: integer
+        tree_size:
+          type: integer
+        root_hash:
+          $ref: "#/components/schemas/Hex64"
+        issued_at:
+          $ref: "#/components/schemas/Timestamp"
+        log_key_id:
+          type: string
+        signature:
+          description: "Ed25519 over `pohd-log-tree-head|${tree_size}|${root_hash}|${issued_at ISO}` with the log key."
+          $ref: "#/components/schemas/Signature"
+        daily:
+          type: boolean
+          description: True for the head issued at 00:05 UTC every day, even when nothing new arrived.
+        tsa:
+          type: object
+          required: [primary_authority, primary_token_base64, secondary_authority, secondary_token_base64]
+          properties:
+            primary_authority:
+              type: [string, "null"]
+            primary_token_base64:
+              type: [string, "null"]
+              description: The RFC 3161 TimeStampToken, DER, base64. Its message imprint is root_hash.
+            secondary_authority:
+              type: [string, "null"]
+            secondary_token_base64:
+              type: [string, "null"]
+        ots:
+          type: object
+          required: [complete, proof_base64, calendars]
+          properties:
+            complete:
+              type: boolean
+              description: True once the proof carries a Bitcoin attestation.
+            proof_base64:
+              type: [string, "null"]
+              description: |
+                The OpenTimestamps proof over root_hash, base64. Decoded, it is a
+                standard .ots file that the `ots` command line client verifies.
+            calendars:
+              type: array
+              description: The calendar URLs that accepted the submission.
+              items:
+                type: string
+    Inclusion:
+      type: object
+      required: [leaf_index, tree_size, leaf_hash, path]
+      properties:
+        leaf_index:
+          type: integer
+        tree_size:
+          type: integer
+        leaf_hash:
+          $ref: "#/components/schemas/Hex64"
+        path:
+          type: array
+          items:
+            $ref: "#/components/schemas/Hex64"
+    Proof:
+      type: object
+      required: [status, entry, receipt, inclusion, tree_head, superseded_by]
+      properties:
+        status:
+          $ref: "#/components/schemas/PohdStatus"
+        entry:
+          type: object
+          required:
+            - fingerprint
+            - profile
+            - sealed_at
+            - received_at
+            - decision_type
+            - industry
+            - public_copy_url
+            - issuer_public
+          properties:
+            fingerprint:
+              $ref: "#/components/schemas/Hex64"
+            profile:
+              $ref: "#/components/schemas/Profile"
+            key_id:
+              type: string
+              description: Left out when issuer_public is false.
+            implementer_name:
+              type: string
+              description: Left out when issuer_public is false.
+            sealed_at:
+              $ref: "#/components/schemas/Timestamp"
+            received_at:
+              $ref: "#/components/schemas/Timestamp"
+            decision_type:
+              $ref: "#/components/schemas/DecisionType"
+            industry:
+              $ref: "#/components/schemas/Industry"
+            public_copy_url:
+              type: [string, "null"]
+            issuer_public:
+              type: boolean
+        receipt:
+          $ref: "#/components/schemas/Receipt"
+        inclusion:
+          oneOf:
+            - $ref: "#/components/schemas/Inclusion"
+            - type: "null"
+        tree_head:
+          oneOf:
+            - $ref: "#/components/schemas/TreeHead"
+            - type: "null"
+        superseded_by:
+          type: [string, "null"]
+          description: The fingerprint of the entry that replaces this one.
+    ProofNotFound:
+      type: object
+      required: [status, reason]
+      properties:
+        status:
+          type: string
+          const: Unable to verify
+        reason:
+          type: string
+          const: not_found
+    ConsistencyProof:
+      type: object
+      required: [from, to, path]
+      properties:
+        from:
+          type: integer
+        to:
+          type: integer
+        path:
+          type: array
+          items:
+            $ref: "#/components/schemas/Hex64"
+    ImplementerKey:
+      type: object
+      required: [key_id, implementer_name, website, public_key, public_key_url, profiles, status, registered_at, retired_at]
+      properties:
+        key_id:
+          type: string
+        implementer_name:
+          type: string
+        website:
+          type: [string, "null"]
+        public_key:
+          description: Null while the key is pending.
+          oneOf:
+            - $ref: "#/components/schemas/PublicKey"
+            - type: "null"
+        public_key_url:
+          type: [string, "null"]
+          description: The https address the log fetched the key from. Null when the key was given directly.
+        profiles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Profile"
+        status:
+          type: string
+          enum: [pending, active, retired]
+          description: Pending until the first successful fetch of public_key_url.
+        registered_at:
+          $ref: "#/components/schemas/Timestamp"
+        retired_at:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+    ImplementerKeyInput:
+      type: object
+      additionalProperties: false
+      description: Needs exactly one of public_key and public_key_url.
+      required: [key_id, implementer_name, profiles]
+      properties:
+        key_id:
+          type: string
+          pattern: "^[A-Za-z0-9._-]{1,64}$"
+        implementer_name:
+          type: string
+        website:
+          type: [string, "null"]
+          format: uri
+        public_key:
+          $ref: "#/components/schemas/PublicKey"
+        public_key_url:
+          type: string
+          format: uri
+          maxLength: 500
+          description: An https address on a public host name that answers with the public key on one line.
+        profiles:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Profile"
+        status:
+          type: string
+          enum: [active, retired]
+          default: active
+        public_default:
+          type: boolean
+          default: false
+    LogKey:
+      type: object
+      required: [key_id, public_key, active_from, retired_at]
+      properties:
+        key_id:
+          type: string
+          examples: ["pohd-log-0001"]
+        public_key:
+          $ref: "#/components/schemas/PublicKey"
+        active_from:
+          $ref: "#/components/schemas/Timestamp"
+        retired_at:
+          description: Null for the key that signs now.
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+    ExplorerRow:
+      type: object
+      required:
+        - fingerprint
+        - profile
+        - sealed_at
+        - received_at
+        - status
+        - decision_type
+        - industry
+        - implementer_name
+        - public_copy_url
+        - tree_head_id
+      properties:
+        fingerprint:
+          $ref: "#/components/schemas/Hex64"
+        profile:
+          $ref: "#/components/schemas/Profile"
+        sealed_at:
+          $ref: "#/components/schemas/Timestamp"
+        received_at:
+          $ref: "#/components/schemas/Timestamp"
+        status:
+          $ref: "#/components/schemas/PohdStatus"
+        decision_type:
+          $ref: "#/components/schemas/DecisionType"
+        industry:
+          $ref: "#/components/schemas/Industry"
+        implementer_name:
+          type: [string, "null"]
+          description: Null when the entry is not public.
+        public_copy_url:
+          type: [string, "null"]
+        tree_head_id:
+          type: [integer, "null"]
+    Stats:
+      type: object
+      required: [total_entries, anchored_entries, pending_entries, implementers_active, latest_tree_head]
+      properties:
+        total_entries:
+          type: integer
+        anchored_entries:
+          type: integer
+        pending_entries:
+          type: integer
+        implementers_active:
+          type: integer
+        latest_tree_head:
+          oneOf:
+            - type: object
+              required: [tree_size, issued_at]
+              properties:
+                tree_size:
+                  type: integer
+                issued_at:
+                  $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+    Root:
+      type: object
+      required: [name, operator, openapi, health]
+      properties:
+        name:
+          type: string
+          const: PoHD log
+        operator:
+          type: string
+          const: Human Decision Foundation
+        openapi:
+          type: string
+          const: /openapi.yaml
+        health:
+          type: string
+          const: /v1/health
+    Health:
+      type: object
+      required: [ok, tree_size, pending, latest_head_at, db, migrated]
+      properties:
+        ok:
+          type: boolean
+        tree_size:
+          type: integer
+        pending:
+          type: [integer, "null"]
+        latest_head_at:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        db:
+          type: string
+          enum: [ok, unreachable]
+        migrated:
+          type: boolean
+          description: False until every migration has run. Run POST /v1/admin/migrate.

@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// pohd-verify <public-copy.json> <proof.json> <log-keys.json> [--private <record.json>] [--implementer-keys <keys.json>]
+// Reads local files, prints the VerifyResult as JSON. No network.
+import { readFileSync } from "node:fs";
+import { verify } from "../dist/index.js";
+
+const USAGE = `Usage: pohd-verify <public-copy.json> <proof.json> <log-keys.json> [options]
+
+  <public-copy.json>  the public copy, or a file holding null for a record without one
+  <proof.json>        the body of GET /v1/proof/{fingerprint}, or a file holding null
+  <log-keys.json>     the body of GET /v1/log-keys
+
+Options:
+  --private <record.json>           the issuer's private record
+  --implementer-keys <keys.json>    the body of GET /v1/keys
+  --vendor-signature <file.json>    { "key_id": "...", "signature": "..." }
+  --fingerprint <hex>               the fingerprint, required when there is no public copy
+  --now <ISO time>                  the time to verify at, defaults to the current time
+  --local                           check a locally sealed record that has no proof yet
+
+Exit code 0 for "Externally anchored" and "Anchor pending", 1 for anything else.`;
+
+const args = process.argv.slice(2);
+const files = [];
+const options = {};
+const VALUE_OPTIONS = ["--private", "--implementer-keys", "--vendor-signature", "--fingerprint", "--now"];
+for (let i = 0; i < args.length; i += 1) {
+  const arg = args[i];
+  if (arg === "--help" || arg === "-h") {
+    console.log(USAGE);
+    process.exit(0);
+  } else if (arg === "--local") {
+    options.local = true;
+  } else if (VALUE_OPTIONS.includes(arg)) {
+    if (args[i + 1] === undefined) {
+      console.error(`${arg} needs a value.\n\n${USAGE}`);
+      process.exit(1);
+    }
+    options[arg] = args[i + 1];
+    i += 1;
+  } else if (arg.startsWith("--")) {
+    console.error(`Unknown option ${arg}.\n\n${USAGE}`);
+    process.exit(1);
+  } else {
+    files.push(arg);
+  }
+}
+if (files.length !== 3) {
+  console.error(USAGE);
+  process.exit(1);
+}
+
+const read = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    console.error(`Cannot read ${file} as JSON: ${error.message}`);
+    process.exit(1);
+  }
+};
+
+const result = verify({
+  publicCopy: read(files[0]),
+  proof: read(files[1]),
+  logKeys: read(files[2]),
+  fingerprint: options["--fingerprint"] ?? null,
+  privateRecord: options["--private"] ? read(options["--private"]) : null,
+  implementerKeys: options["--implementer-keys"] ? read(options["--implementer-keys"]) : null,
+  vendorSignature: options["--vendor-signature"] ? read(options["--vendor-signature"]) : null,
+  now: options["--now"] ?? new Date().toISOString(),
+  localCheck: options.local === true,
+});
+console.log(JSON.stringify(result, null, 2));
+process.exit(result.status === "Externally anchored" || result.status === "Anchor pending" ? 0 : 1);

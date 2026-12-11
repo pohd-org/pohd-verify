@@ -1,0 +1,197 @@
+{
+  "description": "A valid pohd-1 public copy with its private record, vendor signature and the log proof after one batch.",
+  "source": {
+    "pohd_log_commit": "a3e5c9db7cec89363abc7de96ab651ade0d701b0",
+    "generated_with": "scripts/generate-vectors.ts"
+  },
+  "input": {
+    "publicCopy": {
+      "profile": "pohd-1",
+      "proposed": {
+        "summary": "Deny the claim",
+        "system": "Example triage model",
+        "version": "4.2.0"
+      },
+      "escalation": "A denial above the automatic limit needs a licensed adjuster.",
+      "reviewer": {
+        "initials": "AB",
+        "role": "Senior adjuster"
+      },
+      "decision": {
+        "type": "changed",
+        "summary": "Claim paid after the plumber's report showed a sudden pipe burst."
+      },
+      "times": {
+        "escalated": "2026-12-11T07:49:06.768Z",
+        "decided": "2026-12-11T08:34:06.768Z",
+        "recorded": "2026-12-11T08:39:06.768Z"
+      },
+      "record_commitment": "3ecceba0255c906221a57f89b72a46e145cc2f76a596200b6b8d3e5092ba5725"
+    },
+    "fingerprint": "1bbfc78ec848c15754df2376d8d30857df5a52f84531311232971a0a3780acee",
+    "privateRecord": {
+      "claim_reference": "EXAMPLE-CLAIM-0001",
+      "line_of_business": "Homeowners",
+      "proposed": {
+        "action": "Deny",
+        "amount": 0,
+        "basis": "Water damage excluded as gradual seepage"
+      },
+      "reviewer": {
+        "initials": "AB",
+        "licence": "Licensed adjuster"
+      },
+      "decision": {
+        "action": "Pay",
+        "amount": 11650,
+        "note": "Sudden pipe burst confirmed by the plumber's report."
+      }
+    },
+    "proof": {
+      "status": "Externally anchored",
+      "entry": {
+        "fingerprint": "1bbfc78ec848c15754df2376d8d30857df5a52f84531311232971a0a3780acee",
+        "profile": "pohd-1",
+        "key_id": "example-0001",
+        "implementer_name": "Example Implementer",
+        "sealed_at": "2026-12-11T08:39:06.768Z",
+        "received_at": "2026-12-11T08:49:06.784Z",
+        "decision_type": "changed",
+        "industry": "insurance",
+        "public_copy_url": null,
+        "issuer_public": true
+      },
+      "receipt": {
+        "receipt_id": "01M9J4NCQ1FXSG6KXB4Y0J1Z3G",
+        "fingerprint": "1bbfc78ec848c15754df2376d8d30857df5a52f84531311232971a0a3780acee",
+        "profile": "pohd-1",
+        "key_id": "example-0001",
+        "received_at": "2026-12-11T08:49:06.784Z",
+        "log_key_id": "pohd-log-0001",
+        "receipt_signature": "gdWpn4m4VEJUPGYNA2HeMFKHx5XBOSz8nhdB9qYpYZDu6qUtBHtm89ISrkDBW2Afha1zDNQqk4V4xlU/pmeUDg==",
+        "status": "Externally anchored"
+      },
+      "inclusion": {
+        "leaf_index": 1,
+        "tree_size": 5,
+        "leaf_hash": "d20687a51e5661e40cd918402a87a5115f88b07309fbc4cbca93b73fe5db81bc",
+        "path": [
+          "d0ee84bb7a1d128337797b40b4d4ef3af2c49dd79c8e304253615087ed8fd492",
+          "a18413bf46abc2730d9b1cd9d1c3caf9cfa538f82a749e7edb537a923800a93a",
+          "3bffd87d625fbee104d985993b6bb25e104dd38ec7270f2e7c9be203a9d06279"
+        ]
+      },
+      "tree_head": {
+        "id": 1,
+        "tree_size": 5,
+        "root_hash": "5c389041583ccf365c47b6fc6b2bfc55d334ed3dc4d957c8c463ee6ce8997a61",
+        "issued_at": "2026-12-11T08:49:06.811Z",
+        "log_key_id": "pohd-log-0001",
+        "signature": "jvfORpNx5c812DxChHuXck8rl1jsVmKAQP8qjdme55TU1SMut41u+E0o8m6VWSmVLRwEeZgx0mvWKTksurh7Dg==",
+        "daily": false,
+        "tsa": {
+          "primary_authority": "http://timestamp.digicert.com",
+          "primary_token_base64": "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",
+          "secondary_authority": "https://freetsa.org/tsr",
+          "secondary_token_base64": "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"
+        },
+        "ots": {
+          "complete": false,
+          "proof_base64": null,
+          "calendars": []
+        }
+      },
+      "superseded_by": null
+    },
+    "logKeys": {
+      "keys": [
+        {
+          "key_id": "pohd-log-0001",
+          "public_key": "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUNvd0JRWURLMlZ3QXlFQVRLSVc0eElGWkh2NDNBWCtWUHpRdVd4ajBjUUxiZTExSGpQc1d0RENYaDQ9Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo=",
+          "active_from": "2026-12-11T08:49:06.697Z",
+          "retired_at": null
+        }
+      ]
+    },
+    "implementerKeys": {
+      "keys": [
+        {
+          "key_id": "0001",
+          "implementer_name": "HumanAgent",
+          "website": "https://humanagent.net",
+          "public_key": null,
+          "public_key_url": "https://humanagent.net/.well-known/pohd-key",
+          "profiles": [
+            "pohd-1",
+            "humanagent-legacy-1"
+          ],
+          "status": "pending",
+          "registered_at": "2026-12-11T08:49:06.223Z",
+          "retired_at": null
+        },
+        {
+          "key_id": "example-0001",
+          "implementer_name": "Example Implementer",
+          "website": "https://example.org",
+          "public_key": "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUNvd0JRWURLMlZ3QXlFQWVQV0FubE1LT2dYKy9oTTZjOEhIZnZLWXJsdUNIWGRQTStZYnZLTTQ0Tk09Ci0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo=",
+          "public_key_url": null,
+          "profiles": [
+            "pohd-1",
+            "humanagent-legacy-1"
+          ],
+          "status": "active",
+          "registered_at": "2026-12-11T08:49:06.761Z",
+          "retired_at": null
+        }
+      ]
+    },
+    "vendorSignature": {
+      "key_id": "example-0001",
+      "signature": "Vb+Wiael1tPd/j5fZAyMxcP9g8lAukxvh5XpjHaOI2Emb9YmZZ3CoWDSytSyXlH4u0gEvk78pnHALFTyGtdaCQ=="
+    },
+    "now": "2026-12-11T08:50:06.916Z"
+  },
+  "expected": {
+    "status": "Externally anchored",
+    "checks": {
+      "public_copy_valid": {
+        "result": "pass",
+        "detail": "The public copy has every pohd-1 key, no other key, and every value is well formed."
+      },
+      "fingerprint_matches": {
+        "result": "pass",
+        "detail": "The fingerprint recomputed from the public copy equals the fingerprint."
+      },
+      "record_commitment_matches": {
+        "result": "pass",
+        "detail": "The hash of the private record equals record_commitment in the public copy."
+      },
+      "vendor_signature": {
+        "result": "pass",
+        "detail": "The vendor signature verifies with implementer key \"example-0001\"."
+      },
+      "receipt_signature": {
+        "result": "pass",
+        "detail": "The receipt signature verifies with log key \"pohd-log-0001\"."
+      },
+      "inclusion_proof": {
+        "result": "pass",
+        "detail": "The leaf hash and the path reach the root hash of the tree head of size 5."
+      },
+      "tree_head_signature": {
+        "result": "pass",
+        "detail": "The tree head signature verifies with log key \"pohd-log-0001\"."
+      },
+      "external_timestamp": {
+        "result": "pass",
+        "detail": "The primary RFC 3161 token from http://timestamp.digicert.com stamps the tree head root hash at 2026-12-11T08:49:06.000Z, after the entry was sealed and within 48 hours of the tree head. The certificate chain of the timestamp authority is not validated here. That is out of scope for this verifier."
+      },
+      "opentimestamps": {
+        "result": "skipped",
+        "detail": "Absent: the tree head carries no OpenTimestamps proof. Informational."
+      }
+    },
+    "reasons": [],
+    "profile": "pohd-1"
+  }
+}
