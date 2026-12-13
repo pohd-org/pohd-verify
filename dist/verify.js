@@ -79,9 +79,11 @@ export function verify(input) {
         if (profile !== PROFILE_POHD_1)
             return fail(`This verifier has no public copy rules for the profile "${profile}".`);
         const problems = validatePublicCopy(publicCopy);
-        if (problems.length > 0)
-            return fail(`The public copy is not a valid pohd-1 public copy: ${problems.join("; ")}.`);
-        return pass("The public copy has every pohd-1 key, no other key, and every value is well formed.");
+        const errors = problems.filter((problem) => problem.severity === "error").map((problem) => problem.text);
+        if (errors.length > 0)
+            return fail(`The public copy is not a valid pohd-1 public copy: ${errors.join("; ")}.`);
+        const warnings = problems.map((problem) => ` Warning for ${problem.field}: ${problem.text}`).join("");
+        return pass(`The public copy has every pohd-1 key, no other key, and every value is well formed.${warnings}`);
     });
     // 2. fingerprint_matches
     let recomputed = null;
@@ -330,7 +332,10 @@ export function verify(input) {
     // Rule 3: any failed check.
     if (failures.length > 0)
         return result(STATUS_VERIFICATION_FAILED, failures);
-    // Rule 7, the local check: a sealed record that is not in the log yet.
+    // Rule 7, the local check: "Recorded" is only for a sealed record the issuer has decided not to
+    // submit, for example an audit route record kept private. A sealed record the issuer has queued
+    // for the log shows "Anchor pending" from the moment of sealing, whether or not the log has
+    // answered yet (the standard, Section 6.5). The issuer shows that state itself until it holds a proof.
     if (!proof)
         return result(STATUS_RECORDED, []);
     // Rule 4: a newer entry replaces this one.

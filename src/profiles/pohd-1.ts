@@ -59,6 +59,27 @@ export function isIsoMillis(value: unknown): value is string {
   return !Number.isNaN(time) && new Date(time).toISOString() === value;
 }
 
+export interface PublicCopyProblem {
+  /** "error" makes the public copy invalid. "warning" does not. */
+  severity: "error" | "warning";
+  text: string;
+  /** The field a warning is about. */
+  field?: string;
+}
+
+/** The text of the content rule warning. */
+export const FREE_TEXT_WARNING = "Looks like free text, pohd-1 expects a fixed label.";
+/** A fixed label is short. A longer summary is read as free text. */
+export const LABEL_MAX_LENGTH = 80;
+const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+const URL_LIKE = /https?:\/\/|www\./i;
+const LONG_DIGITS = /\d{6,}/;
+
+/** True when a summary reads as free text: over 80 characters, or it holds an email, a URL or 6 or more digits in a row. */
+export function looksLikeFreeText(value: string): boolean {
+  return [...value].length > LABEL_MAX_LENGTH || EMAIL.test(value) || URL_LIKE.test(value) || LONG_DIGITS.test(value);
+}
+
 function checkKeys(problems: string[], value: Record<string, unknown>, expected: readonly string[], where: string): void {
   for (const key of expected) {
     if (!(key in value)) problems.push(`missing key: ${where}${key}`);
@@ -81,13 +102,20 @@ function checkString(problems: string[], value: unknown, name: string): value is
 }
 
 /**
- * Lists every problem of a pohd-1 public copy: missing key, extra key, bad
- * type, bad enum, bad time format, bad initials format. An empty list means
- * the public copy is valid.
+ * Lists every problem of a pohd-1 public copy. An error is a missing key, an
+ * extra key, a bad type, a bad enum, a bad time format or a bad initials
+ * format. A warning is a decision.summary or proposed.summary that looks like
+ * free text, which the content rule of PROFILES.md keeps out of a public copy.
+ * The public copy is valid when the list holds no error.
  */
-export function validatePublicCopy(publicCopy: unknown): string[] {
+export function validatePublicCopy(publicCopy: unknown): PublicCopyProblem[] {
   const problems: string[] = [];
-  if (!isPlainObject(publicCopy)) return ["bad type: the public copy must be a JSON object"];
+  const warnings: PublicCopyProblem[] = [];
+  const done = (): PublicCopyProblem[] => [...problems.map((text) => ({ severity: "error" as const, text })), ...warnings];
+  if (!isPlainObject(publicCopy)) {
+    problems.push("bad type: the public copy must be a JSON object");
+    return done();
+  }
   checkKeys(problems, publicCopy, POHD_1_KEYS, "");
 
   if ("profile" in publicCopy && publicCopy.profile !== PROFILE_POHD_1) {
@@ -108,6 +136,9 @@ export function validatePublicCopy(publicCopy: unknown): string[] {
       const value = nested[key];
       const path = `${name}.${key}`;
       if (!checkString(problems, value, path)) continue;
+      if ((path === "decision.summary" || path === "proposed.summary") && looksLikeFreeText(value)) {
+        warnings.push({ severity: "warning", text: FREE_TEXT_WARNING, field: path });
+      }
       if (name === "times" && !isIsoMillis(value)) {
         problems.push(`bad time format: ${path} must be ISO 8601 UTC with milliseconds and Z`);
       }
@@ -125,7 +156,7 @@ export function validatePublicCopy(publicCopy: unknown): string[] {
     if (typeof value !== "string") problems.push("bad type: record_commitment must be a string");
     else if (!HEX_64.test(value)) problems.push("bad type: record_commitment must be 64 lowercase hex characters");
   }
-  return problems;
+  return done();
 }
 
 /** The canonical bytes of a public copy: RFC 8785 JCS, UTF-8. */

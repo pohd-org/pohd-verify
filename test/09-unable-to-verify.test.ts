@@ -26,7 +26,7 @@ describe("9. Unable to verify", () => {
     expect(bare.status).toBe("Unable to verify");
     expect(bare.profile).toBe("unknown");
 
-    // The local check: a sealed record that is not in the log yet reads Recorded.
+    // The local check: a sealed record the issuer has decided not to submit reads Recorded.
     const local = verify({ ...input, proof: null, localCheck: true });
     expect(local.status).toBe("Recorded");
     expect(local.reasons).toEqual([]);

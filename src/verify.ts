@@ -38,8 +38,11 @@ export interface VerifyInput {
   /** The current time, ISO 8601. The only clock the function reads. */
   now: string;
   /**
-   * Set to true to check a locally sealed record that has no proof yet.
-   * Without a proof the result is then "Recorded" when the local checks pass.
+   * Set to true for a sealed record the issuer has decided not to submit to
+   * the log, for example an audit route record kept private. Without a proof
+   * the result is then "Recorded" when the local checks pass. A record the
+   * issuer has queued for the log is not a case for this flag: the issuer
+   * shows it as "Anchor pending" from the moment of sealing.
    * When false or missing, a null proof means the log could not be reached.
    */
   localCheck?: boolean;
@@ -149,8 +152,10 @@ export function verify(input: VerifyInput): VerifyResult {
     if (!hasPublicCopy) return skipped("No public copy was given.");
     if (profile !== PROFILE_POHD_1) return fail(`This verifier has no public copy rules for the profile "${profile}".`);
     const problems = validatePublicCopy(publicCopy);
-    if (problems.length > 0) return fail(`The public copy is not a valid pohd-1 public copy: ${problems.join("; ")}.`);
-    return pass("The public copy has every pohd-1 key, no other key, and every value is well formed.");
+    const errors = problems.filter((problem) => problem.severity === "error").map((problem) => problem.text);
+    if (errors.length > 0) return fail(`The public copy is not a valid pohd-1 public copy: ${errors.join("; ")}.`);
+    const warnings = problems.map((problem) => ` Warning for ${problem.field}: ${problem.text}`).join("");
+    return pass(`The public copy has every pohd-1 key, no other key, and every value is well formed.${warnings}`);
   });
 
   // 2. fingerprint_matches
@@ -377,7 +382,10 @@ export function verify(input: VerifyInput): VerifyResult {
   // Rule 3: any failed check.
   if (failures.length > 0) return result(STATUS_VERIFICATION_FAILED, failures);
 
-  // Rule 7, the local check: a sealed record that is not in the log yet.
+  // Rule 7, the local check: "Recorded" is only for a sealed record the issuer has decided not to
+  // submit, for example an audit route record kept private. A sealed record the issuer has queued
+  // for the log shows "Anchor pending" from the moment of sealing, whether or not the log has
+  // answered yet (the standard, Section 6.5). The issuer shows that state itself until it holds a proof.
   if (!proof) return result(STATUS_RECORDED, []);
 
   // Rule 4: a newer entry replaces this one.

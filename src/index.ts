@@ -15,8 +15,10 @@ export {
   fingerprint,
   validatePublicCopy,
   recordCommitment,
+  looksLikeFreeText,
+  FREE_TEXT_WARNING,
 } from "./profiles/pohd-1.js";
-export type { Pohd1PublicCopy, Pohd1DecisionType } from "./profiles/pohd-1.js";
+export type { Pohd1PublicCopy, Pohd1DecisionType, PublicCopyProblem } from "./profiles/pohd-1.js";
 export {
   PROFILE_HUMANAGENT_LEGACY_1,
   legacySerialize,

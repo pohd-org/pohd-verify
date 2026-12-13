@@ -1,12 +1,16 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { canonicalize, fingerprint, recordCommitment, validatePublicCopy } from "../src/profiles/pohd-1.js";
+import { canonicalize, fingerprint, recordCommitment, validatePublicCopy as problemsOf } from "../src/profiles/pohd-1.js";
 import { vector } from "./helpers.js";
+
+/** The text of each error, the form this test compares. Test 11 covers warnings. */
+const validatePublicCopy = (publicCopy: unknown): string[] =>
+  problemsOf(publicCopy).filter((problem) => problem.severity === "error").map((problem) => problem.text);
 
 describe("4. Profile pohd-1", () => {
   it("validates the public copy, rejects the initials \"s.d.\" and fingerprints the canonical bytes", () => {
     const copy = vector("valid-pohd-1").input.publicCopy as any;
-    expect(validatePublicCopy(copy)).toEqual([]);
+    expect(problemsOf(copy)).toEqual([]);
 
     // Canonical bytes: keys sorted, no whitespace, UTF-8. The fingerprint is their SHA-256.
     const text = Buffer.from(canonicalize(copy)).toString("utf8");

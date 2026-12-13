@@ -1,11 +1,11 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { verify } from "../src/verify.js";
-import { vector, VECTOR_NAMES } from "./helpers.js";
+import { LIVE_VECTOR_NAME, vector, VECTOR_NAMES } from "./helpers.js";
 
-describe("6. The three test vectors", () => {
+describe("6. The three generated test vectors", () => {
   it("gives the expected output for each vector, deep equal", () => {
-    expect(readdirSync(new URL("./vectors", import.meta.url)).sort()).toEqual(VECTOR_NAMES.map((name) => `${name}.json`).sort());
+    expect(readdirSync(new URL("./vectors", import.meta.url)).sort()).toEqual([...VECTOR_NAMES, LIVE_VECTOR_NAME].map((name) => `${name}.json`).sort());
     for (const name of VECTOR_NAMES) {
       const { input, expected, source } = vector(name);
       expect(source.pohd_log_commit).toMatch(/^[0-9a-f]{40}$/);

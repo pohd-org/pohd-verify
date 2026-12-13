@@ -39,6 +39,8 @@
   .pill.fail { background: var(--fail-bg); color: var(--fail); }
   .pill.skipped { background: var(--skip-bg); color: var(--skip); }
   .error { margin-top: 24px; padding: 14px 16px; border-radius: 10px; background: var(--fail-bg); color: var(--fail); }
+  .more { margin: 20px 0 0; }
+  .more a { color: var(--accent); font-weight: 600; }
   footer { margin-top: 48px; color: var(--muted); font-size: 14px; }
 </style>
 </head>
@@ -126,6 +128,12 @@
         table.appendChild(row);
       });
       result.appendChild(table);
+
+      var more = el("p", "more", "Check any record at ");
+      var link = el("a", "", "pohd.org/verify");
+      link.href = "https://pohd.org/verify";
+      more.appendChild(link);
+      result.appendChild(more);
     });
   })();
 </script>

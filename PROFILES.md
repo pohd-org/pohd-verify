@@ -27,13 +27,13 @@ The four objects have these keys and no others:
 
 | Object | Key | Type | Rule |
 | --- | --- | --- | --- |
-| `proposed` | `summary` | string | What was proposed. |
+| `proposed` | `summary` | string | The use case name, a fixed label. |
 | `proposed` | `system` | string | The system that proposed it. |
 | `proposed` | `version` | string | The version of that system. |
 | `reviewer` | `initials` | string | First letter of the first name and first letter of the last name, uppercase, no dots. Example: `"AB"`. |
 | `reviewer` | `role` | string | The reviewer's role. |
 | `decision` | `type` | string | One of `"upheld"`, `"changed"`, `"escalated"`, `"rejected"`. |
-| `decision` | `summary` | string | The decision in one sentence. |
+| `decision` | `summary` | string | The outcome label, a fixed label. |
 | `times` | `escalated` | string | ISO 8601 UTC with milliseconds and Z. |
 | `times` | `decided` | string | ISO 8601 UTC with milliseconds and Z. |
 | `times` | `recorded` | string | ISO 8601 UTC with milliseconds and Z. |
@@ -45,6 +45,14 @@ Rules that apply to every value:
 - Initials are exactly two uppercase letters. `"AB"` is valid. `"s.d."`, `"S.D."`, `"sd"` and `"S D"` are invalid.
 - `record_commitment` is exactly 64 characters, each one of `0123456789abcdef`.
 - A missing key, an extra key at any level, a value of another type, a decision type outside the four, a time in another form and initials in another form each make the public copy invalid.
+
+### Content rule
+
+Content rule. Every text field in a pohd-1 public copy comes from a fixed label the implementer defines in advance (use case name, escalation rule label, outcome label, reviewer role). Free text written during a review, such as a rationale, a proposal body or a comment, never enters the public copy. proposed.system is the AI system name only when the client has agreed to disclose it, otherwise the string undisclosed.
+
+`decision.summary` is the outcome label. `proposed.summary` is the use case name.
+
+`validatePublicCopy` backs this rule with a warning. When `decision.summary` or `proposed.summary` is longer than 80 characters, or contains an email, a URL or a digit sequence of 6 or more, it returns a problem with severity `"warning"` and the text "Looks like free text, pohd-1 expects a fixed label." A warning leaves the public copy valid: the check `public_copy_valid` still passes and carries the warning in its detail.
 
 ### Canonical bytes
 
@@ -83,7 +91,7 @@ For a pohd-1 entry the log stores the fingerprint, the profile name, `record_com
 
 `src/profiles/pohd-1.ts` exports:
 
-- `validatePublicCopy(publicCopy)`: the list of problems, empty when the public copy is valid
+- `validatePublicCopy(publicCopy)`: the list of problems, each with a `severity` (`"error"` or `"warning"`) and a `text`. The public copy is valid when the list holds no error
 - `canonicalize(publicCopy)`: the canonical bytes
 - `fingerprint(publicCopy)`: the fingerprint
 - `recordCommitment(privateRecord)`: the record commitment as described above

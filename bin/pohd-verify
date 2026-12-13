@@ -16,7 +16,7 @@ Options:
   --vendor-signature <file.json>    { "key_id": "...", "signature": "..." }
   --fingerprint <hex>               the fingerprint, required when there is no public copy
   --now <ISO time>                  the time to verify at, defaults to the current time
-  --local                           check a locally sealed record that has no proof yet
+  --local                           check a sealed record that is kept out of the log
 
 Exit code 0 for "Externally anchored" and "Anchor pending", 1 for anything else.`;
 
