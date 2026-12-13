@@ -63,6 +63,10 @@ Profile humanagent-legacy-1 covers records HumanAgent sealed before pohd-1. A le
 
 The exact definitions are in [PROFILES.md](PROFILES.md).
 
+## For implementers
+
+[IMPLEMENTERS.md](IMPLEMENTERS.md) is the guide for a vendor's developer: what you need, how to register, how to build and fingerprint the public copy, how to sign and submit it to the log, what to store and how to show the six states.
+
 ## Using it
 
 ```js
@@ -105,17 +109,20 @@ Other options: `--vendor-signature file.json`, `--fingerprint hex`, `--now time`
 
 ## Test vectors
 
-`test/vectors` holds three vectors. Each file holds the input and the expected output.
+`test/vectors` holds four vectors. Each file holds the input and the expected output.
 
 | File | Expected state |
 | --- | --- |
 | `valid-pohd-1.json` | Externally anchored |
 | `tampered-pohd-1.json` | Verification failed: one character of the public copy was changed |
 | `legacy-humanagent-1.json` | Externally anchored: a legacy record checked through its private record |
+| `live-pohd-1.json` | Externally anchored: a real entry of the live log at log.pohd.org |
 
-Every receipt, signature, tree head and inclusion path in them is what a local run of pohd-log really answered. The two timestamp tokens come from a local test authority. `scripts/generate-vectors.ts` regenerates them.
+In the first three, every receipt, signature, tree head and inclusion path is what a local run of pohd-log really answered. The two timestamp tokens come from a local test authority. `scripts/generate-vectors.ts` regenerates them.
 
-An implementation in another language is correct when it gives the expected output for all three.
+`live-pohd-1.json` is the first vector against the real log. It holds one public entry from `https://log.pohd.org/v1/explorer`, its proof from `/v1/proof`, the bodies of `/v1/log-keys` and `/v1/keys`, and the time they were fetched. The timestamp token in it is a real one from DigiCert. It stores no public copy, so the public copy checks are skipped and the log's own checks pass. The test runs it offline from the stored file. `scripts/fetch-live-vector.mjs` fetched it.
+
+An implementation in another language is correct when it gives the expected output for all four.
 
 ## Development
 
@@ -131,7 +138,15 @@ npm test
 npm run build
 ```
 
-The build writes the ESM library to `dist/` and the browser bundle to `dist/pohd-verify.browser.js`. `dist/` is committed, so a tagged release can be loaded as it is.
+The build writes the ESM library to `dist/` and the browser bundle to `dist/pohd-verify.browser.js`.
+
+### Install notes
+
+`dist/` is committed and is built by `npm run build` only. The package has no `prepare` script, so `npm install` runs no build, in this repository or when the package is installed from GitHub. A tagged release can be loaded as it is, for example the browser bundle through jsDelivr:
+
+`https://cdn.jsdelivr.net/gh/pohd-org/pohd-verify@v0.1.1/dist/pohd-verify.browser.js`
+
+After a change to `src/`, run `npm run build` and commit `dist/` with it.
 
 Runtime dependencies: `@noble/ed25519` and `@noble/hashes`, both pure JavaScript. The same code runs in Node 20 or newer and in browsers.
 

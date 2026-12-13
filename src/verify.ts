@@ -149,8 +149,10 @@ export function verify(input: VerifyInput): VerifyResult {
     if (!hasPublicCopy) return skipped("No public copy was given.");
     if (profile !== PROFILE_POHD_1) return fail(`This verifier has no public copy rules for the profile "${profile}".`);
     const problems = validatePublicCopy(publicCopy);
-    if (problems.length > 0) return fail(`The public copy is not a valid pohd-1 public copy: ${problems.join("; ")}.`);
-    return pass("The public copy has every pohd-1 key, no other key, and every value is well formed.");
+    const errors = problems.filter((problem) => problem.severity === "error").map((problem) => problem.text);
+    if (errors.length > 0) return fail(`The public copy is not a valid pohd-1 public copy: ${errors.join("; ")}.`);
+    const warnings = problems.map((problem) => ` Warning for ${problem.field}: ${problem.text}`).join("");
+    return pass(`The public copy has every pohd-1 key, no other key, and every value is well formed.${warnings}`);
   });
 
   // 2. fingerprint_matches

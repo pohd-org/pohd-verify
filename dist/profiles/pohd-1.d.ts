@@ -37,12 +37,27 @@ export interface Pohd1PublicCopy {
 export declare const POHD_1_KEYS: readonly ["profile", "proposed", "escalation", "reviewer", "decision", "times", "record_commitment"];
 /** True for ISO 8601 UTC with milliseconds and Z that is also a real moment. */
 export declare function isIsoMillis(value: unknown): value is string;
+export interface PublicCopyProblem {
+    /** "error" makes the public copy invalid. "warning" does not. */
+    severity: "error" | "warning";
+    text: string;
+    /** The field a warning is about. */
+    field?: string;
+}
+/** The text of the content rule warning. */
+export declare const FREE_TEXT_WARNING = "Looks like free text, pohd-1 expects a fixed label.";
+/** A fixed label is short. A longer summary is read as free text. */
+export declare const LABEL_MAX_LENGTH = 80;
+/** True when a summary reads as free text: over 80 characters, or it holds an email, a URL or 6 or more digits in a row. */
+export declare function looksLikeFreeText(value: string): boolean;
 /**
- * Lists every problem of a pohd-1 public copy: missing key, extra key, bad
- * type, bad enum, bad time format, bad initials format. An empty list means
- * the public copy is valid.
+ * Lists every problem of a pohd-1 public copy. An error is a missing key, an
+ * extra key, a bad type, a bad enum, a bad time format or a bad initials
+ * format. A warning is a decision.summary or proposed.summary that looks like
+ * free text, which the content rule of PROFILES.md keeps out of a public copy.
+ * The public copy is valid when the list holds no error.
  */
-export declare function validatePublicCopy(publicCopy: unknown): string[];
+export declare function validatePublicCopy(publicCopy: unknown): PublicCopyProblem[];
 /** The canonical bytes of a public copy: RFC 8785 JCS, UTF-8. */
 export declare function canonicalize(publicCopy: unknown): Uint8Array;
 /** The PoHD fingerprint: SHA-256 of the canonical bytes, 64 lowercase hex. */

@@ -5,7 +5,7 @@
  */
 export { verify, CHECK_NAMES, ANCHOR_WINDOW_HOURS } from "./verify.js";
 export { POHD_STATUSES } from "./status.js";
-export { PROFILE_POHD_1, POHD_1_KEYS, POHD_1_DECISION_TYPES, canonicalize, fingerprint, validatePublicCopy, recordCommitment, } from "./profiles/pohd-1.js";
+export { PROFILE_POHD_1, POHD_1_KEYS, POHD_1_DECISION_TYPES, canonicalize, fingerprint, validatePublicCopy, recordCommitment, looksLikeFreeText, FREE_TEXT_WARNING, } from "./profiles/pohd-1.js";
 export { PROFILE_HUMANAGENT_LEGACY_1, legacySerialize, legacyFingerprint, stableStringify, stripLegacyPrefix, } from "./profiles/humanagent-legacy-1.js";
 export { canonicalJson, canonicalBytes } from "./jcs.js";
 export { leafHash, nodeHash, entryLeafBytes, rootOf, inclusionProof, consistencyProof, verifyInclusion, verifyConsistency, } from "./merkle.js";
