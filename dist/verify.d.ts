@@ -20,8 +20,11 @@ export interface VerifyInput {
     /** The current time, ISO 8601. The only clock the function reads. */
     now: string;
     /**
-     * Set to true to check a locally sealed record that has no proof yet.
-     * Without a proof the result is then "Recorded" when the local checks pass.
+     * Set to true for a sealed record the issuer has decided not to submit to
+     * the log, for example an audit route record kept private. Without a proof
+     * the result is then "Recorded" when the local checks pass. A record the
+     * issuer has queued for the log is not a case for this flag: the issuer
+     * shows it as "Anchor pending" from the moment of sealing.
      * When false or missing, a null proof means the log could not be reached.
      */
     localCheck?: boolean;

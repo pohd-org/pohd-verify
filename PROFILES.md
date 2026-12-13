@@ -27,13 +27,13 @@ The four objects have these keys and no others:
 
 | Object | Key | Type | Rule |
 | --- | --- | --- | --- |
-| `proposed` | `summary` | string | What was proposed. |
+| `proposed` | `summary` | string | The use case name, a fixed label. |
 | `proposed` | `system` | string | The system that proposed it. |
 | `proposed` | `version` | string | The version of that system. |
 | `reviewer` | `initials` | string | First letter of the first name and first letter of the last name, uppercase, no dots. Example: `"AB"`. |
 | `reviewer` | `role` | string | The reviewer's role. |
 | `decision` | `type` | string | One of `"upheld"`, `"changed"`, `"escalated"`, `"rejected"`. |
-| `decision` | `summary` | string | The decision in one sentence. |
+| `decision` | `summary` | string | The outcome label, a fixed label. |
 | `times` | `escalated` | string | ISO 8601 UTC with milliseconds and Z. |
 | `times` | `decided` | string | ISO 8601 UTC with milliseconds and Z. |
 | `times` | `recorded` | string | ISO 8601 UTC with milliseconds and Z. |
@@ -49,6 +49,8 @@ Rules that apply to every value:
 ### Content rule
 
 Content rule. Every text field in a pohd-1 public copy comes from a fixed label the implementer defines in advance (use case name, escalation rule label, outcome label, reviewer role). Free text written during a review, such as a rationale, a proposal body or a comment, never enters the public copy. proposed.system is the AI system name only when the client has agreed to disclose it, otherwise the string undisclosed.
+
+`decision.summary` is the outcome label. `proposed.summary` is the use case name.
 
 `validatePublicCopy` backs this rule with a warning. When `decision.summary` or `proposed.summary` is longer than 80 characters, or contains an email, a URL or a digit sequence of 6 or more, it returns a problem with severity `"warning"` and the text "Looks like free text, pohd-1 expects a fixed label." A warning leaves the public copy valid: the check `public_copy_valid` still passes and carries the warning in its detail.
 

@@ -33,7 +33,7 @@ The public copy is a JSON object with these seven fields and no others. [PROFILE
 | # | Field | Example |
 | --- | --- | --- |
 | 1 | `profile` | `"pohd-1"` |
-| 2 | `proposed` | `{ "summary": "Decline the loan application", "system": "undisclosed", "version": "2.3" }` |
+| 2 | `proposed` | `{ "summary": "Loan application", "system": "undisclosed", "version": "2.3" }` |
 | 3 | `escalation` | `"Amount above the automatic limit"` |
 | 4 | `reviewer` | `{ "initials": "AB", "role": "Credit officer" }` |
 | 5 | `decision` | `{ "type": "changed", "summary": "Approved with conditions" }` |
@@ -42,6 +42,7 @@ The public copy is a JSON object with these seven fields and no others. [PROFILE
 
 Notes on the fields:
 
+- `proposed.summary` is the use case name and `decision.summary` is the outcome label.
 - `decision.type` is one of `upheld`, `changed`, `escalated`, `rejected`.
 - `reviewer.initials` is two uppercase letters. The public copy carries initials and a role, and the name stays in your private record.
 - Every time is ISO 8601 UTC with milliseconds and Z.
@@ -53,10 +54,10 @@ Labels in other industries, for the same fields:
 
 | Industry | `proposed.summary` | `escalation` | `reviewer.role` | `decision.summary` |
 | --- | --- | --- | --- | --- |
-| Insurance | Deny the claim | Denial above the automatic limit | Senior adjuster | Claim paid |
-| Healthcare | Deny the prior authorization | Denial needs a clinician | Medical director | Authorization approved |
-| HR | Reject the candidate | Rejection needs a recruiter | Recruiter | Candidate moved to interview |
-| Procurement | Hold the supplier payment | Payment above the approval limit | Finance controller | Payment released |
+| Insurance | Property claim | Denial above the automatic limit | Senior adjuster | Claim paid |
+| Healthcare | Prior authorization | Denial needs a clinician | Medical director | Authorization approved |
+| HR | Candidate screening | Rejection needs a recruiter | Recruiter | Candidate moved to interview |
+| Procurement | Supplier payment | Payment above the approval limit | Finance controller | Payment released |
 
 `validatePublicCopy` of this library lists every problem of a public copy. It warns with "Looks like free text, pohd-1 expects a fixed label." when `decision.summary` or `proposed.summary` is longer than 80 characters or contains an email, a URL or a digit sequence of 6 or more.
 
@@ -133,7 +134,7 @@ Keep the public copy, the fingerprint and your vendor signature with them, so th
 
 Read `GET https://log.pohd.org/v1/proof/{fingerprint}`. The answer holds the status, the entry, the receipt, the inclusion path and the signed tree head with its outside timestamps.
 
-Right after a submission the status is "Anchor pending". Expect "Externally anchored" within about 15 minutes, once a tree head that covers your entry holds an RFC 3161 timestamp. Fetch the proof again after that time, and keep the latest answer with your record.
+Your record already shows "Anchor pending" from the moment of sealing, and the log answers with the same status right after a submission. Expect "Externally anchored" within about 15 minutes, once a tree head that covers your entry holds an RFC 3161 timestamp. Fetch the proof again after that time, and keep the latest answer with your record.
 
 To verify, hand the public copy, the proof and the body of `/v1/log-keys` to `verify` of this library. The library makes no network calls, so your code does the three fetches.
 
@@ -143,12 +144,14 @@ Sealing never waits for the log. If the log cannot be reached, the issuer still 
 
 ## How to show the six states
 
-Show the state `verify` returns, in these exact words. The six words are one list shared by issuers, verifiers and the log.
+Show the state in these exact words. The six words are one list shared by issuers, verifiers and the log.
+
+A sealed record that you have queued for the log shows "Anchor pending" from the moment of sealing, whether or not the log has answered yet (the standard, Section 6.5). Once you hold a proof, show the state `verify` returns. "Recorded" is only for a record you have decided not to submit, for example an audit route record kept private. For such a record, call `verify` with `localCheck: true` and no proof.
 
 | State | When to show it |
 | --- | --- |
-| Recorded | The record is sealed by you and is not in the log yet. |
-| Anchor pending | The log holds the fingerprint and has not anchored it outside the log yet. |
+| Recorded | The record is sealed by you, and you have decided not to submit it to the log, for example an audit route record kept private. |
+| Anchor pending | The record is sealed and queued for the log. Show it from the moment of sealing, whether or not the log has answered yet, until the log has anchored it outside the log. |
 | Externally anchored | The fingerprint is in a signed tree head that carries an outside timestamp, and every check that ran passed. |
 | Verification failed | At least one check failed: the record, a signature or a proof does not hold. |
 | Unable to verify | The log could not be reached, or the log does not hold this fingerprint. |
@@ -167,4 +170,4 @@ Next to the state, link to [pohd.org/verify](https://pohd.org/verify) so a reade
 7. Vendor signature made over `pohd-entry|${profile}|${fingerprint}`.
 8. Entry submitted to `POST https://log.pohd.org/v1/entries`, with a queue and retry for outages.
 9. `receipt_id`, `received_at` and `receipt_signature` stored with the record.
-10. Proof fetched, state shown in the six exact words, with a link to pohd.org/verify.
+10. "Anchor pending" shown from the moment of sealing, then the state from the fetched proof, in the six exact words, with a link to pohd.org/verify.

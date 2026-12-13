@@ -332,7 +332,10 @@ export function verify(input) {
     // Rule 3: any failed check.
     if (failures.length > 0)
         return result(STATUS_VERIFICATION_FAILED, failures);
-    // Rule 7, the local check: a sealed record that is not in the log yet.
+    // Rule 7, the local check: "Recorded" is only for a sealed record the issuer has decided not to
+    // submit, for example an audit route record kept private. A sealed record the issuer has queued
+    // for the log shows "Anchor pending" from the moment of sealing, whether or not the log has
+    // answered yet (the standard, Section 6.5). The issuer shows that state itself until it holds a proof.
     if (!proof)
         return result(STATUS_RECORDED, []);
     // Rule 4: a newer entry replaces this one.
